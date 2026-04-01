@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PIAT IP Validation Stage-Gate</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a26;
+    --border: #2a2a3a;
+    --text: #e8e8f0;
+    --text-muted: #7a7a90;
+    --stage-prep: #4a7fff;
+    --stage-hook: #00c2b8;
+    --stage-component: #e8c840;
+    --stage-vertical: #f08030;
+    --stage-commercial: #e84060;
+    --stage-prep-bg: rgba(74,127,255,0.08);
+    --stage-hook-bg: rgba(0,194,184,0.08);
+    --stage-component-bg: rgba(232,200,64,0.08);
+    --stage-vertical-bg: rgba(240,128,48,0.08);
+    --stage-commercial-bg: rgba(232,64,96,0.08);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Geist', sans-serif; }
+  .font-mono { font-family: 'JetBrains Mono', monospace; }
+  .font-sans { font-family: 'Geist', sans-serif; }
+  .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+  .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background: #2a2a3a; border-radius: 3px; }
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: #3a3a4a; }
+  @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes colReveal { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  .slide-in { animation: slideIn 250ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .fade-in { animation: fadeIn 200ms ease-out; }
+  .dim { opacity: 0.12 !important; transition: opacity 150ms ease; }
+  .highlight { opacity: 1 !important; transition: opacity 150ms ease; }
+  .glow-prep { box-shadow: 0 0 12px rgba(74,127,255,0.4) !important; border-color: var(--stage-prep) !important; }
+  .glow-hook { box-shadow: 0 0 12px rgba(0,194,184,0.4) !important; border-color: var(--stage-hook) !important; }
+  .glow-component { box-shadow: 0 0 12px rgba(232,200,64,0.4) !important; border-color: var(--stage-component) !important; }
+  .glow-vertical { box-shadow: 0 0 12px rgba(240,128,48,0.4) !important; border-color: var(--stage-vertical) !important; }
+  .glow-commercial { box-shadow: 0 0 12px rgba(232,64,96,0.4) !important; border-color: var(--stage-commercial) !important; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useCallback, useMemo } = React;
+
+// ── STAGES ────────────────────────────────────────────────
+const STAGES = [
+  { id:"prep", name:"Prep Stage", gate:"Gate 1", gateQuestion:"Is there one testable direction with a plausible rights / viability path?", outcomes:["Go! \u2192 Stage 2","Hold \u2192 Rights unclear","Kill \u2192 No credible promise"], timing:"Weekly Triage, 2\u20134 days, no live artifacts", decisionMechanism:"IC Chair decides", color:"var(--stage-prep)", colorClass:"prep", bg:"var(--stage-prep-bg)" },
+  { id:"hook", name:"Hook + Promise", gate:"Gate 2", gateQuestion:"Does the hook stop a scroll, does the audience promise resonate, and does the genre frame feel right?", outcomes:["Go! \u2192 Stage 3","Pivot \u2192 Reframe and retest","Kill \u2192 No credible first signal"], timing:"Biweekly Gate Review, 7\u201310 day live test", decisionMechanism:"Full IC votes", color:"var(--stage-hook)", colorClass:"hook", bg:"var(--stage-hook-bg)" },
+  { id:"component", name:"Component Testing", gate:"Gate 3", gateQuestion:"Do the core components generate recognition and investment independently, strongly enough to justify a Vertical Series?", outcomes:["Go! \u2192 Vertical Series","Pivot \u2192 Rerun weak component","Kill \u2192 Archive"], timing:"Biweekly Gate Review, 10\u201314 day live test", decisionMechanism:"IC votes", color:"var(--stage-component)", colorClass:"component", bg:"var(--stage-component-bg)" },
+  { id:"vertical", name:"Vertical Series", gate:"Gate 4", gateQuestion:"Do people come back, and does the concept hold across episodes strongly enough to move into the commercial gate?", outcomes:["Go! \u2192 Stage 5","Pivot \u2192 Revise series logic","Kill \u2192 Concept doesn't hold"], timing:"Biweekly Gate Review, 10\u201314 day live test", decisionMechanism:"IC votes; IC Chair breaks ties", color:"var(--stage-vertical)", colorClass:"vertical", bg:"var(--stage-vertical-bg)" },
+  { id:"commercial", name:"Commercial & Packaging", gate:"Gate 5", gateQuestion:"Do the series signals plus rights, budget, and route-to-market evidence show this can be developed?", outcomes:["Go! \u2192 Development greenlit","Hold \u2192 Explicit remediation plan","No-Go \u2192 Archive"], timing:"Biweekly Gate Review, 7\u201314 day packaging window", decisionMechanism:"IC supermajority (4/5)", color:"var(--stage-commercial)", colorClass:"commercial", bg:"var(--stage-commercial-bg)" }
+];
+
+// ── DOCUMENTS ─────────────────────────────────────────────
+const DOCUMENTS = [
+  // Prep inputs
+  { id:"audience_insight", name:"Audience Insight", description:"Insight + evidence; upstream step finds the story question", stagePresence:{prep:"input"}, linkedRoles:["idea_author"], linkedMeetings:["weekly_triage"], path:"audience" },
+  { id:"existing_script", name:"Existing Script", description:"Script input; assumptions noted, not fixed. Can bypass Hook + Promise and Component Testing, entering directly at Vertical Series.", stagePresence:{prep:"input"}, linkedRoles:["idea_author"], linkedMeetings:["weekly_triage"], path:"script" },
+  { id:"audience_framing", name:"Audience Framing", description:"Who this is for and what promise is being tested", stagePresence:{prep:"input"}, linkedRoles:["idea_author"], linkedMeetings:["weekly_triage"], path:null },
+  // Prep working
+  { id:"recommendation_block", name:"Recommendation Block", description:"Prepared for weekly Triage; Go/Hold/Kill recommendation", stagePresence:{prep:"working"}, linkedRoles:["validation_lead"], linkedMeetings:["weekly_triage"], path:null },
+  { id:"hypothesis_registry_tracker", name:"Hypothesis Registry Tracker", description:"Portfolio log", stagePresence:{prep:"working"}, linkedRoles:["validation_lead"], linkedMeetings:[], path:null },
+  { id:"decision_register", name:"Decision Register", description:"Audit trail \u2014 decision recorded within 24 hours", stagePresence:{prep:"working",hook:"working",component:"working",vertical:"working",commercial:"working"}, linkedRoles:["validation_lead"], linkedMeetings:["decision_recording"], path:null },
+  { id:"learning_log", name:"Learning Log", description:"What changed / what next", stagePresence:{prep:"working",hook:"working",component:"working",vertical:"working",commercial:"working"}, linkedRoles:["validation_lead"], linkedMeetings:["decision_recording"], path:null },
+  // Prep outputs
+  { id:"chosen_direction", name:"Chosen Direction + Rationale", description:"The single direction selected for live testing", stagePresence:{prep:"output",hook:"input"}, linkedRoles:["validation_lead","creative_lead"], linkedMeetings:["weekly_triage"], path:null },
+  { id:"direction_thesis", name:"Direction Thesis", description:"Starting story promise to test; provisional at Prep, locked as v1 after Stage 2", stagePresence:{prep:"output",hook:"input",component:"input",vertical:"input"}, linkedRoles:["validation_lead","creative_lead"], linkedMeetings:["weekly_triage","gate_review"], path:null },
+  { id:"measurement_plan", name:"Measurement Plan", description:"Metrics, comment coding plan, read windows", stagePresence:{prep:"output"}, linkedRoles:["validation_lead"], linkedMeetings:["weekly_triage"], path:null },
+  { id:"rights_viability", name:"Rights / Viability Note", description:"Early constraint check; updated through process", stagePresence:{prep:"output",hook:"input",commercial:"working"}, linkedRoles:["validation_lead"], linkedMeetings:["weekly_triage"], path:null },
+  { id:"hypothesis_registry_entry", name:"Hypothesis Registry Entry", description:"Preregistered claims", stagePresence:{prep:"output",hook:"input"}, linkedRoles:["validation_lead"], linkedMeetings:["weekly_triage"], path:null },
+  { id:"extra_framing_depth", name:"Extra Framing Depth", description:"Comps, richer evidence, alternative framings", stagePresence:{prep:"output"}, linkedRoles:["creative_lead"], linkedMeetings:[], path:null },
+  // Hook working
+  { id:"creative_brief", name:"Creative Brief", description:"Locks promise, genre lens, execution guardrails", stagePresence:{hook:"working"}, linkedRoles:["creative_lead","validation_lead"], linkedMeetings:[], path:null },
+  { id:"posting_plan", name:"Posting Plan", description:"Platform, timing, IDs, read windows", stagePresence:{hook:"working"}, linkedRoles:["validation_lead"], linkedMeetings:[], path:null },
+  { id:"gate_criteria_sheet", name:"Gate Criteria Sheet", description:"Stage thresholds, timebox, decision rule; locked before first artifact posts", stagePresence:{hook:"working",component:"working",vertical:"working"}, linkedRoles:["validation_lead"], linkedMeetings:[], path:null },
+  { id:"artifact_spec_sheet", name:"Artifact Spec Sheet", description:"Mandatory preregistration for test artifacts", stagePresence:{hook:"working",component:"working",vertical:"working"}, linkedRoles:["validation_lead"], linkedMeetings:[], path:null },
+  // Hook outputs
+  { id:"hook_promise_artifact", name:"Hook + Promise Artifact", description:"First live test of stop-scroll, audience promise, genre fit (gate evidence only, NOT passed forward)", stagePresence:{hook:"output"}, linkedRoles:["creative_lead"], linkedMeetings:["gate_review"], path:null },
+  { id:"platform_analytics", name:"Platform Analytics Snapshot", description:"Frozen metric readout from live test", stagePresence:{hook:"output",component:"input"}, linkedRoles:["data_analyst"], linkedMeetings:["gate_review","read_window"], path:null },
+  { id:"comment_theme_summary", name:"Comment Theme Summary", description:"Coded readout of audience understanding, resonance, confusion", stagePresence:{hook:"output",component:"input"}, linkedRoles:["data_analyst"], linkedMeetings:["gate_review","read_window"], path:null },
+  { id:"gate_memo", name:"Gate Memo", description:"Decision memo requesting Go!/Pivot/Kill at Gate Review. No Gate Memo = no slot.", stagePresence:{hook:"output",component:"output",vertical:"output",commercial:"output"}, linkedRoles:["validation_lead"], linkedMeetings:["gate_review"], stageRoleOverrides:{ commercial:{ linkedRoles:["validation_lead","producer_exec"] } }, path:null },
+  { id:"test_report", name:"Test Report", description:"Packages test data for Gate Review", stagePresence:{hook:"output",component:"output",vertical:"output",commercial:"output"}, linkedRoles:["validation_lead","data_analyst"], linkedMeetings:["gate_review"], path:null },
+  { id:"validation_scorecard", name:"Validation Scorecard", description:"Scored direction summary", stagePresence:{hook:"output",component:"output",vertical:"output",commercial:"working"}, linkedRoles:["validation_lead"], linkedMeetings:["gate_review"], stageRoleOverrides:{ commercial:{ linkedRoles:["validation_lead","data_analyst"] } }, path:null },
+  // Component working
+  { id:"experiment_plan_3", name:"Stage 3 Experiment Plan", description:"Component-test plan; locks test order, variables, read windows", stagePresence:{component:"working"}, linkedRoles:["validation_lead","creative_lead"], linkedMeetings:[], path:null },
+  { id:"evidence_archive", name:"Evidence Archive", description:"Freeze analytics + comment exports after each read window", stagePresence:{component:"working"}, linkedRoles:["data_analyst"], linkedMeetings:["read_window"], path:null },
+  { id:"artifact_library", name:"Artifact Library", description:"Optional reference for choosing formats", stagePresence:{component:"working"}, linkedRoles:["creative_lead"], linkedMeetings:[], path:null },
+  // Component outputs
+  { id:"component_test_artifacts", name:"Component-test Artifacts", description:"Isolated tests for Emotional conflict, Character, World (gate evidence only)", stagePresence:{component:"output"}, linkedRoles:["creative_lead"], linkedMeetings:["gate_review"], path:null },
+  { id:"pattern_report", name:"Pattern Report", description:"Which components landed, which didn't, what carries into Vertical Series", stagePresence:{component:"output",vertical:"input"}, linkedRoles:["validation_lead","data_analyst"], linkedMeetings:["gate_review"], path:null },
+  // Vertical working
+  { id:"commitment_sprint_plan", name:"Commitment Sprint Plan", description:"Episode order, posting cadence, read windows, community rules", stagePresence:{vertical:"working"}, linkedRoles:["validation_lead","creative_lead"], linkedMeetings:[], path:null },
+  // Vertical special input
+  { id:"existing_script_entry", name:"Existing Script Entry Note", description:"Some projects enter here directly if earlier gate approved skip", stagePresence:{vertical:"input"}, linkedRoles:[], linkedMeetings:[], path:"script_entry" },
+  // Vertical outputs
+  { id:"vertical_series", name:"4\u20136 Episode Vertical Series", description:"Native-format run testing concept across episodes", stagePresence:{vertical:"output",commercial:"input"}, linkedRoles:["creative_lead"], linkedMeetings:["gate_review"], path:null },
+  { id:"return_rate_readout", name:"Return-rate Readout", description:"Episode-to-episode retention", stagePresence:{vertical:"output",commercial:"input"}, linkedRoles:["data_analyst"], linkedMeetings:["gate_review","read_window"], path:null },
+  { id:"series_readout", name:"Series Readout", description:"Whether protagonist carries, tone holds, ending/continuation works", stagePresence:{vertical:"output",commercial:"input"}, linkedRoles:["validation_lead","creative_lead"], linkedMeetings:["gate_review"], path:null },
+  { id:"community_formation", name:"Community Formation Evidence", description:"Theories, character discussion, lore labor, native pull", stagePresence:{vertical:"output",commercial:"input"}, linkedRoles:["data_analyst","validation_lead"], linkedMeetings:["gate_review"], path:null },
+  // Commercial working
+  { id:"rights_status", name:"Rights Status", description:"Current confirmation, blockers, next actions", stagePresence:{commercial:"working"}, linkedRoles:["commercial_lead","producer_exec"], linkedMeetings:["gate_review"], path:null },
+  { id:"preliminary_budget", name:"Preliminary Budget Range", description:"First-pass spend range", stagePresence:{commercial:"working"}, linkedRoles:["finance_lead"], linkedMeetings:["gate_review"], path:null },
+  { id:"ip_dossier_checklist", name:"IP Dossier Cover Checklist", description:"Completion check before IC queue", stagePresence:{commercial:"working"}, linkedRoles:["producer_exec"], linkedMeetings:["gate_review"], path:null },
+  // Commercial outputs
+  { id:"ip_dossier", name:"IP Dossier (Bible v0.5 + Market)", description:"Per-idea package: premise, character, world, tone, audience logic", stagePresence:{commercial:"output"}, linkedRoles:["creative_lead","producer_exec"], linkedMeetings:["gate_review"], path:null },
+  { id:"route_to_market", name:"Route-to-market Plan", description:"Path from validated demand to buyers/partners/distribution", stagePresence:{commercial:"output"}, linkedRoles:["commercial_lead"], linkedMeetings:["gate_review"], path:null },
+  { id:"financing_hypotheses", name:"Financing Hypotheses", description:"What money needed, what it unlocks, proportionality to evidence", stagePresence:{commercial:"output"}, linkedRoles:["finance_lead"], linkedMeetings:["gate_review"], path:null },
+  { id:"partner_outreach_log", name:"Partner Outreach Log", description:"Targets, outreach status, feasibility signals", stagePresence:{commercial:"output"}, linkedRoles:["commercial_lead"], linkedMeetings:["gate_review"], path:null },
+];
+
+// ── ROLES ─────────────────────────────────────────────────
+const ROLES = [
+  { id:"idea_author", name:"Idea Author", stages:["prep"], fn:"Captures starting material, selects entry path",
+    linkedDocs:["audience_insight","existing_script","audience_framing"],
+    linkedMeetings:["weekly_triage"] },
+  { id:"validation_lead", name:"Validation Lead", stages:["prep","hook","component","vertical","commercial"], fn:"Recommends at gates, prepares Gate Memo, writes scorecards, owns Hypothesis Registry",
+    linkedDocs:["recommendation_block","decision_register","learning_log","chosen_direction","direction_thesis","measurement_plan","rights_viability","hypothesis_registry_entry","hypothesis_registry_tracker","posting_plan","gate_criteria_sheet","artifact_spec_sheet","gate_memo","test_report","validation_scorecard","experiment_plan_3","pattern_report","commitment_sprint_plan","series_readout","community_formation","creative_brief"],
+    linkedMeetings:["weekly_triage","gate_review","read_window","decision_recording"] },
+  { id:"creative_lead", name:"Creative Lead", stages:["prep","hook","component","vertical","commercial"], fn:"Develops direction, creates artifacts, adds extra depth",
+    linkedDocs:["chosen_direction","direction_thesis","extra_framing_depth","creative_brief","hook_promise_artifact","component_test_artifacts","experiment_plan_3","artifact_library","commitment_sprint_plan","vertical_series","series_readout","ip_dossier"],
+    linkedMeetings:["weekly_triage","gate_review"] },
+  { id:"ic_chair", name:"IC Chair", stages:["prep","vertical"], fn:"Decides at Prep (Gate 1), breaks ties at Vertical Series (Gate 4)",
+    linkedDocs:[],
+    linkedMeetings:["weekly_triage"] },
+  { id:"full_ic", name:"Full IC", stages:["hook","component","vertical","commercial"], fn:"Votes at Gate Review; supermajority (4/5) at Gate 5",
+    linkedDocs:[],
+    linkedMeetings:["gate_review"] },
+  { id:"data_analyst", name:"Data Analyst", stages:["hook","component","vertical","commercial"], fn:"Analytics snapshots, comment coding, evidence archive",
+    linkedDocs:["platform_analytics","comment_theme_summary","evidence_archive","pattern_report","return_rate_readout","community_formation","test_report"],
+    linkedMeetings:["gate_review","read_window"] },
+  { id:"producer_exec", name:"Producer / Exec", stages:["commercial"], fn:"Recommends commercial package, owns IP Dossier checklist",
+    linkedDocs:["rights_status","ip_dossier_checklist","ip_dossier","gate_memo"],
+    linkedMeetings:["gate_review"] },
+  { id:"finance_lead", name:"Finance Lead", stages:["commercial"], fn:"Budget range, financing hypotheses",
+    linkedDocs:["preliminary_budget","financing_hypotheses"],
+    linkedMeetings:["gate_review"] },
+  { id:"commercial_lead", name:"Commercial Lead", stages:["commercial"], fn:"Route-to-market, partner outreach",
+    linkedDocs:["rights_status","route_to_market","partner_outreach_log"],
+    linkedMeetings:["gate_review"] },
+];
+
+// ── MEETINGS ──────────────────────────────────────────────
+const MEETINGS = [
+  { id:"weekly_triage", name:"Weekly Triage", stages:["prep"], rules:"Prep packets reviewed; IC Chair decides Go/Hold/Kill",
+    linkedRoles:["idea_author","validation_lead","creative_lead","ic_chair"],
+    linkedDocs:["recommendation_block","chosen_direction","direction_thesis","measurement_plan","rights_viability","hypothesis_registry_entry","audience_insight","existing_script","audience_framing"] },
+  { id:"gate_review", name:"Biweekly Gate Review", stages:["hook","component","vertical","commercial"], rules:"No Gate Memo = no slot. Full IC votes.",
+    linkedRoles:["validation_lead","creative_lead","data_analyst","full_ic"],
+    linkedDocs:["gate_memo","test_report","validation_scorecard","hook_promise_artifact","platform_analytics","comment_theme_summary","component_test_artifacts","pattern_report","vertical_series","return_rate_readout","series_readout","community_formation","direction_thesis","rights_status","preliminary_budget","ip_dossier_checklist","ip_dossier","route_to_market","financing_hypotheses","partner_outreach_log"],
+    stageRoleOverrides:{ commercial:{ linkedRoles:["validation_lead","creative_lead","data_analyst","full_ic","producer_exec","finance_lead","commercial_lead"] } } },
+  { id:"read_window", name:"72-hr Read Window", stages:["hook","component","vertical"], rules:"Minimum 72 hours before data analysis. Do not react before window closes.",
+    linkedRoles:["data_analyst","validation_lead"],
+    linkedDocs:["platform_analytics","comment_theme_summary","evidence_archive","return_rate_readout"] },
+  { id:"decision_recording", name:"Decision Recording (24hr)", stages:["prep","hook","component","vertical","commercial"], rules:"Decision logged in Decision Register within 24 hours after gate decision",
+    linkedRoles:["validation_lead"],
+    linkedDocs:["decision_register","learning_log"] },
+];
+
+// ── BUILD LOOKUP MAPS ─────────────────────────────────────
+const docMap = {};
+DOCUMENTS.forEach(d => { docMap[d.id] = d; });
+const roleMap = {};
+ROLES.forEach(r => { roleMap[r.id] = r; });
+const meetingMap = {};
+MEETINGS.forEach(m => { meetingMap[m.id] = m; });
+
+const stageColorMap = { prep:"var(--stage-prep)", hook:"var(--stage-hook)", component:"var(--stage-component)", vertical:"var(--stage-vertical)", commercial:"var(--stage-commercial)" };
+
+// Build per-stage doc lists
+const docsByStage = {};
+STAGES.forEach(s => { docsByStage[s.id] = { input:[], working:[], output:[] }; });
+DOCUMENTS.forEach(d => {
+  Object.entries(d.stagePresence).forEach(([sid, type]) => {
+    if (docsByStage[sid]) docsByStage[sid][type].push(d);
+  });
+});
+// Build per-stage role lists
+const rolesByStage = {};
+STAGES.forEach(s => { rolesByStage[s.id] = []; });
+ROLES.forEach(r => { r.stages.forEach(s => { if (rolesByStage[s]) rolesByStage[s].push(r); }); });
+// Build per-stage meeting lists
+const meetingsByStage = {};
+STAGES.forEach(s => { meetingsByStage[s.id] = []; });
+MEETINGS.forEach(m => { m.stages.forEach(s => { if (meetingsByStage[s]) meetingsByStage[s].push(m); }); });
+
+// ── HIGHLIGHT LOGIC ───────────────────────────────────────
+function getHighlighted(type, id) {
+  const h = { docs: new Set(), roles: new Set(), meetings: new Set(), stages: new Set() };
+
+  if (type === "doc") {
+    const doc = docMap[id];
+    if (!doc) return h;
+    h.docs.add(id);
+    Object.keys(doc.stagePresence).forEach(s => h.stages.add(s));
+    doc.linkedRoles.forEach(r => h.roles.add(r));
+    doc.linkedMeetings.forEach(m => h.meetings.add(m));
+    // Path logic
+    if (doc.path === "audience") {
+      ["prep","hook","component","vertical","commercial"].forEach(s => h.stages.add(s));
+    } else if (doc.path === "script") {
+      ["prep","vertical","commercial"].forEach(s => h.stages.add(s));
+    } else if (doc.path === "script_entry") {
+      ["prep","vertical","commercial"].forEach(s => h.stages.add(s));
+      h.docs.add("existing_script");
+    }
+  } else if (type === "role") {
+    const role = roleMap[id];
+    if (!role) return h;
+    h.roles.add(id);
+    role.stages.forEach(s => h.stages.add(s));
+    role.linkedDocs.forEach(d => h.docs.add(d));
+    role.linkedMeetings.forEach(m => h.meetings.add(m));
+  } else if (type === "meeting") {
+    const meeting = meetingMap[id];
+    if (!meeting) return h;
+    h.meetings.add(id);
+    meeting.stages.forEach(s => h.stages.add(s));
+    meeting.linkedRoles.forEach(r => h.roles.add(r));
+    meeting.linkedDocs.forEach(d => h.docs.add(d));
+  } else if (type === "stage") {
+    h.stages.add(id);
+    Object.values(docsByStage[id] || {}).flat().forEach(d => h.docs.add(d.id));
+    (rolesByStage[id] || []).forEach(r => h.roles.add(r.id));
+    (meetingsByStage[id] || []).forEach(m => h.meetings.add(m.id));
+  }
+  return h;
+}
+
+// ── ICONS ─────────────────────────────────────────────────
+const InputIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>;
+const WorkingIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>;
+const OutputIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>;
+const CalendarIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>;
+const UserIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+const CloseIcon = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>;
+const ChevronRight = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>;
+
+// ── COMPONENTS ────────────────────────────────────────────
+
+function DocChip({ doc, docType, stageId, hovered, onHover, onLeave }) {
+  const isHighlighted = hovered && hovered.docs.has(doc.id);
+  const isDimmed = hovered && !isHighlighted;
+  const color = stageColorMap[stageId];
+  const typeIcon = docType === "input" ? <InputIcon /> : docType === "working" ? <WorkingIcon /> : <OutputIcon />;
+  const pathLabel = doc.path === "audience" ? "Audience path" : doc.path === "script" ? "Script path" : doc.path === "script_entry" ? "Script entry" : null;
+
+  return (
+    <div
+      className={`font-mono text-xs px-2 py-1.5 rounded border cursor-default flex items-center gap-1.5 transition-all duration-150 ${isDimmed ? 'dim' : ''} ${isHighlighted ? `highlight glow-${STAGES.find(s=>s.id===stageId)?.colorClass}` : ''}`}
+      style={{ borderColor: isDimmed ? 'var(--border)' : `${color}33`, background: isDimmed ? 'var(--surface)' : `${color}0d`, color: isDimmed ? 'var(--text-muted)' : 'var(--text)' }}
+      onMouseEnter={() => onHover("doc", doc.id)}
+      onMouseLeave={onLeave}
+    >
+      <span style={{ color, opacity: isDimmed ? 0.3 : 0.7 }}>{typeIcon}</span>
+      <span className="truncate" style={{ maxWidth: 140 }}>{doc.name}</span>
+      {pathLabel && <span className="ml-auto text-[9px] px-1 py-0.5 rounded flex-shrink-0" style={{ background: `${color}1a`, color }}>{pathLabel}</span>}
+    </div>
+  );
+}
+
+function RoleChip({ role, stageId, hovered, onHover, onLeave }) {
+  const isHighlighted = hovered && hovered.roles.has(role.id);
+  const isDimmed = hovered && !isHighlighted;
+  const color = stageColorMap[stageId];
+
+  return (
+    <div
+      className={`text-xs px-2 py-1.5 rounded border cursor-default flex items-center gap-1.5 transition-all duration-150 ${isDimmed ? 'dim' : ''} ${isHighlighted ? `highlight glow-${STAGES.find(s=>s.id===stageId)?.colorClass}` : ''}`}
+      style={{ borderColor: isDimmed ? 'var(--border)' : `${color}33`, background: isDimmed ? 'var(--surface)' : `${color}0d` }}
+      onMouseEnter={() => onHover("role", role.id)}
+      onMouseLeave={onLeave}
+    >
+      <span style={{ color, opacity: isDimmed ? 0.3 : 0.7 }}><UserIcon /></span>
+      <span className="truncate" style={{ maxWidth: 120 }}>{role.name}</span>
+    </div>
+  );
+}
+
+function MeetingCard({ meeting, stageId, hovered, onHover, onLeave }) {
+  const isHighlighted = hovered && hovered.meetings.has(meeting.id);
+  const isDimmed = hovered && !isHighlighted;
+  const color = stageColorMap[stageId];
+
+  return (
+    <div
+      className={`text-xs px-2 py-1.5 rounded border cursor-default transition-all duration-150 ${isDimmed ? 'dim' : ''} ${isHighlighted ? `highlight glow-${STAGES.find(s=>s.id===stageId)?.colorClass}` : ''}`}
+      style={{ borderColor: isDimmed ? 'var(--border)' : `${color}33`, background: isDimmed ? 'var(--surface)' : `${color}0d` }}
+      onMouseEnter={() => onHover("meeting", meeting.id)}
+      onMouseLeave={onLeave}
+    >
+      <div className="flex items-center gap-1.5">
+        <span style={{ color, opacity: isDimmed ? 0.3 : 0.7 }}><CalendarIcon /></span>
+        <span className="font-medium truncate" style={{ maxWidth: 130 }}>{meeting.name}</span>
+      </div>
+      <div className="mt-0.5 pl-5 text-[10px]" style={{ color: 'var(--text-muted)' }}>{meeting.rules}</div>
+    </div>
+  );
+}
+
+function StageColumn({ stage, index, hovered, onHover, onLeave, onStageClick }) {
+  const isStageHighlighted = hovered && hovered.stages.has(stage.id);
+  const isStageDimmed = hovered && !isStageHighlighted;
+  const docs = docsByStage[stage.id];
+  const roles = rolesByStage[stage.id];
+  const meetings = meetingsByStage[stage.id];
+  const hasScriptEntry = stage.id === "vertical";
+  const hasAudienceOnly = stage.id === "hook" || stage.id === "component";
+
+  return (
+    <div
+      className={`flex flex-col min-w-[230px] max-w-[270px] flex-1 transition-opacity duration-150 ${isStageDimmed ? 'opacity-[0.15]' : ''}`}
+      style={{ animationDelay: `${index * 80}ms`, animation: 'colReveal 400ms ease-out backwards' }}
+    >
+      {/* Stage Header */}
+      <div
+        className="rounded-t-lg px-3 py-2.5 cursor-pointer border border-b-0"
+        style={{ borderColor: `${stage.color}44`, background: stage.bg }}
+        onClick={() => onStageClick(stage)}
+        onMouseEnter={() => onHover("stage", stage.id)}
+        onMouseLeave={onLeave}
+      >
+        <div className="flex items-center justify-between">
+          <span className="font-mono text-[10px] font-semibold tracking-wider uppercase" style={{ color: stage.color }}>{stage.gate}</span>
+          <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{stage.decisionMechanism}</span>
+        </div>
+        <div className="font-sans font-semibold text-sm mt-0.5">{stage.name}</div>
+        {hasScriptEntry && <div className="text-[9px] mt-1 px-1.5 py-0.5 rounded inline-block" style={{ background: `${stage.color}1a`, color: stage.color }}>Existing Script can enter here</div>}
+        {hasAudienceOnly && <div className="text-[9px] mt-1 px-1.5 py-0.5 rounded inline-block" style={{ background: `${stage.color}1a`, color: stage.color }}>Audience Insight path only</div>}
+      </div>
+
+      {/* Documents Layer */}
+      <div className="px-2 py-2 border-l border-r flex flex-col gap-1" style={{ borderColor: `${stage.color}22`, background: `${stage.color}05` }}>
+        <div className="text-[9px] font-mono uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Documents</div>
+        {docs.input.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <span className="text-[8px] uppercase tracking-wider font-mono" style={{ color: `${stage.color}88` }}>input</span>
+            {docs.input.map(d => <DocChip key={d.id} doc={d} docType="input" stageId={stage.id} hovered={hovered} onHover={onHover} onLeave={onLeave} />)}
+          </div>
+        )}
+        {docs.working.length > 0 && (
+          <div className="flex flex-col gap-1 mt-1">
+            <span className="text-[8px] uppercase tracking-wider font-mono" style={{ color: `${stage.color}88` }}>working</span>
+            {docs.working.map(d => <DocChip key={d.id} doc={d} docType="working" stageId={stage.id} hovered={hovered} onHover={onHover} onLeave={onLeave} />)}
+          </div>
+        )}
+        {docs.output.length > 0 && (
+          <div className="flex flex-col gap-1 mt-1">
+            <span className="text-[8px] uppercase tracking-wider font-mono" style={{ color: `${stage.color}88` }}>output</span>
+            {docs.output.map(d => <DocChip key={d.id} doc={d} docType="output" stageId={stage.id} hovered={hovered} onHover={onHover} onLeave={onLeave} />)}
+          </div>
+        )}
+      </div>
+
+      {/* Roles Layer */}
+      <div className="px-2 py-2 border-l border-r flex flex-col gap-1" style={{ borderColor: `${stage.color}22`, background: `${stage.color}03` }}>
+        <div className="text-[9px] font-mono uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Roles</div>
+        {roles.map(r => <RoleChip key={r.id} role={r} stageId={stage.id} hovered={hovered} onHover={onHover} onLeave={onLeave} />)}
+      </div>
+
+      {/* Meetings Layer */}
+      <div className="px-2 py-2 rounded-b-lg border border-t-0 flex flex-col gap-1" style={{ borderColor: `${stage.color}22`, background: `${stage.color}03` }}>
+        <div className="text-[9px] font-mono uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Meetings</div>
+        {meetings.map(m => <MeetingCard key={m.id} meeting={m} stageId={stage.id} hovered={hovered} onHover={onHover} onLeave={onLeave} />)}
+      </div>
+    </div>
+  );
+}
+
+function SlideOver({ stage, onClose }) {
+  const [expandedDoc, setExpandedDoc] = useState(null);
+  const docs = docsByStage[stage.id];
+  const allDocs = [...docs.input, ...docs.working, ...docs.output];
+
+  const outcomeColors = { "Go!": "#22c55e", "Pivot": "#eab308", "Hold": "#eab308", "Kill": "#ef4444", "No-Go": "#ef4444" };
+  function getOutcomeColor(o) { for (const [k,c] of Object.entries(outcomeColors)) { if (o.startsWith(k)) return c; } return "var(--text)"; }
+
+  return (
+    <>
+      <div className="fixed inset-0 bg-black/50 z-40 fade-in" onClick={onClose} />
+      <div className="fixed right-0 top-0 bottom-0 w-[480px] max-w-[90vw] z-50 slide-in overflow-y-auto scrollbar-thin" style={{ background: 'var(--surface)', borderLeft: `1px solid ${stage.color}44` }}>
+        <div className="sticky top-0 z-10 px-5 py-4 flex items-center justify-between" style={{ background: 'var(--surface)', borderBottom: `1px solid ${stage.color}22` }}>
+          <div>
+            <span className="font-mono text-[10px] font-semibold tracking-wider uppercase" style={{ color: stage.color }}>{stage.gate}</span>
+            <h2 className="font-sans font-bold text-lg">{stage.name}</h2>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/5 transition-colors"><CloseIcon /></button>
+        </div>
+
+        <div className="px-5 py-4 space-y-5">
+          <div>
+            <h3 className="font-mono text-[10px] uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Gate Question</h3>
+            <p className="text-sm leading-relaxed" style={{ color: stage.color }}>{stage.gateQuestion}</p>
+          </div>
+
+          <div>
+            <h3 className="font-mono text-[10px] uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Outcomes</h3>
+            <div className="space-y-1.5">
+              {stage.outcomes.map((o, i) => (
+                <div key={i} className="flex items-center gap-2 text-sm">
+                  <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: getOutcomeColor(o) }} />
+                  <span>{o}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-3 rounded-lg" style={{ background: `${stage.color}0d`, border: `1px solid ${stage.color}22` }}>
+              <div className="font-mono text-[9px] uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Timing</div>
+              <div className="text-xs">{stage.timing}</div>
+            </div>
+            <div className="p-3 rounded-lg" style={{ background: `${stage.color}0d`, border: `1px solid ${stage.color}22` }}>
+              <div className="font-mono text-[9px] uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Decision</div>
+              <div className="text-xs">{stage.decisionMechanism}</div>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="font-mono text-[10px] uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Documents ({allDocs.length})</h3>
+            <div className="space-y-1">
+              {allDocs.map(doc => {
+                const type = doc.stagePresence[stage.id];
+                const isExpanded = expandedDoc === doc.id;
+                const otherStages = Object.keys(doc.stagePresence).filter(s => s !== stage.id);
+                const rolesForStage = (doc.stageRoleOverrides && doc.stageRoleOverrides[stage.id])
+                  ? doc.stageRoleOverrides[stage.id].linkedRoles
+                  : doc.linkedRoles;
+                return (
+                  <div key={doc.id} className="rounded-lg border transition-colors" style={{ borderColor: `${stage.color}22`, background: isExpanded ? `${stage.color}0d` : 'transparent' }}>
+                    <button className="w-full text-left px-3 py-2 flex items-center gap-2" onClick={() => setExpandedDoc(isExpanded ? null : doc.id)}>
+                      <span style={{ color: stage.color }}>{type === "input" ? <InputIcon /> : type === "working" ? <WorkingIcon /> : <OutputIcon />}</span>
+                      <span className="font-mono text-xs flex-1 truncate">{doc.name}</span>
+                      <span className="text-[9px] px-1.5 py-0.5 rounded flex-shrink-0" style={{ background: `${stage.color}1a`, color: stage.color }}>{type}</span>
+                      <span className="transition-transform flex-shrink-0" style={{ transform: isExpanded ? 'rotate(90deg)' : 'none', color: 'var(--text-muted)' }}><ChevronRight /></span>
+                    </button>
+                    {isExpanded && (
+                      <div className="px-3 pb-3 space-y-2 fade-in">
+                        <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>{doc.description}</p>
+                        {otherStages.length > 0 && (
+                          <div>
+                            <span className="text-[9px] font-mono uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Also in: </span>
+                            {otherStages.map(s => {
+                              const st = STAGES.find(x => x.id === s);
+                              return <span key={s} className="inline-block text-[10px] px-1.5 py-0.5 rounded mr-1 mb-0.5" style={{ background: `${st.color}1a`, color: st.color }}>{st.name} ({doc.stagePresence[s]})</span>;
+                            })}
+                          </div>
+                        )}
+                        {rolesForStage.length > 0 && (
+                          <div>
+                            <span className="text-[9px] font-mono uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Owners: </span>
+                            {rolesForStage.map(rId => {
+                              const role = roleMap[rId];
+                              return role ? <span key={rId} className="inline-block text-[10px] px-1.5 py-0.5 rounded mr-1" style={{ background: 'var(--surface2)', color: 'var(--text)' }}>{role.name}</span> : null;
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function App() {
+  const [hovered, setHovered] = useState(null);
+  const [selectedStage, setSelectedStage] = useState(null);
+
+  const handleHover = useCallback((type, id) => {
+    setHovered(getHighlighted(type, id));
+  }, []);
+  const handleLeave = useCallback(() => { setHovered(null); }, []);
+
+  return (
+    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
+      <header className="px-6 py-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border)' }}>
+        <div>
+          <h1 className="font-sans font-bold text-xl tracking-tight">PIAT IP Validation</h1>
+          <p className="font-mono text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>Stage-Gate Process / 5 stages / hover to explore connections</p>
+        </div>
+        <div className="flex gap-4 text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+          <span className="flex items-center gap-1"><InputIcon /> input</span>
+          <span className="flex items-center gap-1"><WorkingIcon /> working</span>
+          <span className="flex items-center gap-1"><OutputIcon /> output</span>
+        </div>
+      </header>
+
+      <div className="p-4 overflow-x-auto scrollbar-thin">
+        <div className="flex gap-3 min-w-max">
+          {STAGES.map((stage, i) => (
+            <StageColumn key={stage.id} stage={stage} index={i} hovered={hovered} onHover={handleHover} onLeave={handleLeave} onStageClick={setSelectedStage} />
+          ))}
+        </div>
+      </div>
+
+      {selectedStage && <SlideOver stage={selectedStage} onClose={() => setSelectedStage(null)} />}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
